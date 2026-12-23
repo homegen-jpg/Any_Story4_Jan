@@ -20,20 +20,100 @@ public final class AppGroupStorage: @unchecked Sendable {
     private let fileManager: FileManager
     private let defaults: UserDefaults
     private let containerURL: URL
+    public let activeAppGroupID: String?
 
-    public init(fileManager: FileManager = .default) {
+    public init(fileManager: FileManager = .default, bundle: Bundle = .main) {
         self.fileManager = fileManager
-        if let groupURL = fileManager.containerURL(forSecurityApplicationGroupIdentifier: Self.appGroupID),
-           let groupDefaults = UserDefaults(suiteName: Self.appGroupID) {
-            self.containerURL = groupURL
-            self.defaults = groupDefaults
+        let candidates = Self.resolveCandidateAppGroupIDs(bundle: bundle)
+        var resolvedID: String?
+        var resolvedURL: URL?
+        var resolvedDefaults: UserDefaults?
+
+        for candidate in candidates {
+            if let groupURL = fileManager.containerURL(forSecurityApplicationGroupIdentifier: candidate),
+               let groupDefaults = UserDefaults(suiteName: candidate) {
+                resolvedID = candidate
+                resolvedURL = groupURL
+                resolvedDefaults = groupDefaults
+                break
+            }
+        }
+
+        if let resolvedURL, let resolvedDefaults {
+            self.activeAppGroupID = resolvedID
+            self.containerURL = resolvedURL
+            self.defaults = resolvedDefaults
         } else {
             let fallback = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
                 ?? fileManager.temporaryDirectory
+            self.activeAppGroupID = nil
             self.containerURL = fallback.appendingPathComponent("StoryVoiceFallback", isDirectory: true)
             self.defaults = UserDefaults.standard
         }
         try? fileManager.createDirectory(at: modelsDirectoryURL, withIntermediateDirectories: true)
+    }
+
+    /// Collects candidate App Group identifiers in priority order so AltStore/SideStore/Sideloadly
+    /// re-signed builds (which append `<TeamID>`) share the same container across app and extension.
+    public static func resolveCandidateAppGroupIDs(bundle: Bundle = .main) -> [String] {
+        var candidates: [String] = []
+        var seen = Set<String>()
+
+        func appendUnique(_ raw: String) {
+            let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard trimmed.hasPrefix("group."), !trimmed.contains("*"), seen.insert(trimmed).inserted else {
+                return
+            }
+            candidates.append(trimmed)
+        }
+
+        func collect(from targetBundle: Bundle) {
+            if let altGroups = targetBundle.infoDictionary?["ALTAppGroups"] as? [String] {
+                altGroups.forEach(appendUnique)
+            }
+            if let profileURL = targetBundle.url(forResource: "embedded", withExtension: "mobileprovision"),
+               let profileData = try? Data(contentsOf: profileURL) {
+                extractAppGroups(fromProvisioningData: profileData).forEach(appendUnique)
+            }
+        }
+
+        collect(from: bundle)
+
+        // App extensions live at `<Host>.app/PlugIns/<Extension>.appex` — also inspect the host app bundle.
+        if bundle.bundleURL.pathExtension == "appex" {
+            let hostAppURL = bundle.bundleURL.deletingLastPathComponent().deletingLastPathComponent()
+            if let hostBundle = Bundle(url: hostAppURL) {
+                collect(from: hostBundle)
+            }
+        }
+
+        appendUnique(appGroupID)
+        return candidates
+    }
+
+    /// Extracts `com.apple.security.application-groups` entries from a CMS-signed `embedded.mobileprovision` blob.
+    public static func extractAppGroups(fromProvisioningData data: Data) -> [String] {
+        guard let startMarker = "<plist".data(using: .utf8),
+              let endMarker = "</plist>".data(using: .utf8),
+              let startRange = data.range(of: startMarker),
+              let endRange = data.range(of: endMarker, options: [], in: startRange.lowerBound..<data.endIndex) else {
+            return []
+        }
+
+        let plistData = data[startRange.lowerBound..<endRange.upperBound]
+        guard let plist = try? PropertyListSerialization.propertyList(
+            from: plistData,
+            options: [],
+            format: nil
+        ) as? [String: Any],
+              let entitlements = plist["Entitlements"] as? [String: Any],
+              let groups = entitlements["com.apple.security.application-groups"] as? [String] else {
+            return []
+        }
+
+        return groups
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { $0.hasPrefix("group.") && !$0.contains("*") }
     }
 
     public var modelsDirectoryURL: URL {

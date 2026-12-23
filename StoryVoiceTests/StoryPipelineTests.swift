@@ -146,4 +146,34 @@ final class StoryPipelineTests: XCTestCase {
         let kokoroVoices = VoiceCatalog.voices(in: VoiceCatalog.kokoroPackID)
         XCTAssertEqual(kokoroVoices.count, 10)
     }
+
+    // MARK: - AppGroupStorage
+
+    func testExtractAppGroupsFromMobileProvision() {
+        let plistXML = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+        <plist version="1.0">
+        <dict>
+            <key>Entitlements</key>
+            <dict>
+                <key>com.apple.security.application-groups</key>
+                <array>
+                    <string>group.com.storyvoice.provider.ABC123XYZ9</string>
+                    <string>group.com.storyvoice.*</string>
+                </array>
+            </dict>
+        </dict>
+        </plist>
+        """
+        var cmsWrapped = Data([0x30, 0x82, 0x01, 0x00, 0x00])
+        cmsWrapped.append(Data(plistXML.utf8))
+        cmsWrapped.append(Data([0x00, 0xDE, 0xAD, 0xBE, 0xEF]))
+
+        let extracted = AppGroupStorage.extractAppGroups(fromProvisioningData: cmsWrapped)
+        XCTAssertEqual(extracted, ["group.com.storyvoice.provider.ABC123XYZ9"])
+
+        let invalid = Data("not a provisioning profile".utf8)
+        XCTAssertEqual(AppGroupStorage.extractAppGroups(fromProvisioningData: invalid), [])
+    }
 }
