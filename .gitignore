@@ -1,0 +1,16 @@
+# Downloaded native frameworks (fetched by scripts/fetch-ios-deps.sh)
+Vendor/
+
+# Xcode / build outputs
+build/
+DerivedData/
+*.xcodeproj/
+*.xcworkspace/
+*.ipa
+*.dSYM/
+*.dSYM.zip
+xcuserdata/
+
+# macOS / OS metadata
+.DS_Store
+Thumbs.db

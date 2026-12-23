@@ -1,0 +1,119 @@
+name: StoryVoiceProvider
+options:
+  bundleIdPrefix: com.storyvoice.provider
+  deploymentTarget:
+    iOS: "16.0"
+  xcodeVersion: "16.0"
+  createIntermediateGroups: true
+  generateEmptyDirectories: true
+
+packages:
+  SWCompression:
+    url: https://github.com/tsolomko/SWCompression.git
+    from: "4.9.1"
+
+settings:
+  base:
+    SWIFT_VERSION: "5.9"
+    IPHONEOS_DEPLOYMENT_TARGET: "16.0"
+    ENABLE_USER_SCRIPT_SANDBOXING: NO
+    CLANG_ENABLE_MODULES: YES
+    ENABLE_BITCODE: NO
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+
+targets:
+  StoryVoiceApp:
+    type: application
+    platform: iOS
+    sources:
+      - path: StoryVoiceApp
+      - path: Shared
+    info:
+      path: StoryVoiceApp/Info.plist
+    entitlements:
+      path: StoryVoiceApp/StoryVoiceApp.entitlements
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.storyvoice.provider.app
+        TARGETED_DEVICE_FAMILY: "1,2"
+        CODE_SIGN_STYLE: Automatic
+        OTHER_LDFLAGS:
+          - "$(inherited)"
+          - "-lc++"
+        FRAMEWORK_SEARCH_PATHS:
+          - "$(inherited)"
+          - "$(PROJECT_DIR)/Vendor"
+    dependencies:
+      - target: StoryVoiceExtension
+        embed: true
+      - package: SWCompression
+      - framework: Vendor/sherpa-onnx.xcframework
+        embed: false
+      - framework: Vendor/onnxruntime.xcframework
+        embed: false
+      - sdk: AVFoundation.framework
+      - sdk: AVFAudio.framework
+      - sdk: AudioToolbox.framework
+      - sdk: Accelerate.framework
+
+  StoryVoiceExtension:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: StoryVoiceExtension
+      - path: Shared
+        excludes:
+          - Engine/ModelDownloadManager.swift
+    info:
+      path: StoryVoiceExtension/Info.plist
+    entitlements:
+      path: StoryVoiceExtension/StoryVoiceExtension.entitlements
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.storyvoice.provider.app.extension
+        TARGETED_DEVICE_FAMILY: "1,2"
+        CODE_SIGN_STYLE: Automatic
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SKIP_INSTALL: YES
+        OTHER_LDFLAGS:
+          - "$(inherited)"
+          - "-lc++"
+        FRAMEWORK_SEARCH_PATHS:
+          - "$(inherited)"
+          - "$(PROJECT_DIR)/Vendor"
+    dependencies:
+      - framework: Vendor/sherpa-onnx.xcframework
+        embed: false
+      - framework: Vendor/onnxruntime.xcframework
+        embed: false
+      - sdk: AVFoundation.framework
+      - sdk: AVFAudio.framework
+      - sdk: AudioToolbox.framework
+      - sdk: Accelerate.framework
+
+  StoryVoiceTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: StoryVoiceTests
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.storyvoice.provider.tests
+        GENERATE_INFOPLIST_FILE: YES
+    dependencies:
+      - target: StoryVoiceApp
+
+schemes:
+  StoryVoiceApp:
+    build:
+      targets:
+        StoryVoiceApp: all
+        StoryVoiceExtension: all
+        StoryVoiceTests: [test]
+    test:
+      config: Debug
+      targets:
+        - StoryVoiceTests
+    archive:
+      config: Release
